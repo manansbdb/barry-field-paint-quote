@@ -18,6 +18,7 @@ async function fillGolf(page: import('@playwright/test').Page, payer: 'private' 
 
 test('private quote builds live and hands off', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'desktop flow');
+  test.setTimeout(120_000);
   await page.goto(root);
   await page.waitForSelector('canvas.gl-canvas');
   await page.screenshot({ path: 'docs/screenshots/01-landing-en.png', fullPage: true });
@@ -41,8 +42,10 @@ test('private quote builds live and hands off', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Undo mark' }).click();
   await expect(page.getByTestId('live-total')).toHaveAttribute('data-cents', '10301');
   await page.getByRole('button', { name: 'Pin near the Rear door (left)' }).click();
+  await expect(page.getByTestId('live-total')).toHaveAttribute('data-cents', '22017');
   await page.screenshot({ path: 'docs/screenshots/03-damage-en.png' });
   await page.getByRole('button', { name: 'See the estimate' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('estimate');
   await expect(page.getByTestId('quote-total')).toHaveAttribute('data-cents', '22017');
   await page.screenshot({ path: 'docs/screenshots/04-quote-en.png', fullPage: true });
   const href = await page.getByTestId('whatsapp').getAttribute('href');
