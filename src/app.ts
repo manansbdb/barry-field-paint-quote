@@ -207,7 +207,14 @@ function render(): void {
   const app = document.getElementById('app');
   if (!app) return;
   app.innerHTML = shell(page());
-  document.querySelector('[data-stage-slot]')?.appendChild(stage || stageNode());
+  const slot = document.querySelector('[data-stage-slot]');
+  const liveStage = stage || stageNode();
+  if (slot) {
+    slot.appendChild(liveStage);
+    liveStage.hidden = false;
+  } else {
+    liveStage.hidden = true;
+  }
   document.body.classList.toggle('has-hud', state.step !== 'home');
   document.documentElement.lang = htmlLang();
   document.title = t(`meta.${state.step}`);
@@ -258,7 +265,7 @@ function footer(): string {
       <p class="hours-row"><span>${esc(t('footer.week'))}</span><span>09:00–17:30</span></p>
       <p class="hours-row"><span>${esc(t('footer.sat'))}</span><span>09:00–13:00</span></p>
       <p class="hours-row"><span>${esc(t('footer.sun'))}</span><span>${esc(t('footer.closed'))}</span></p></div>
-    <div><h2>${esc(t('footer.whatsapp'))}</h2><p>${esc(t('footer.placeholder', { number: phone }))}</p><p>${esc(t('footer.emailPlaceholder', { email: config.emailConfigured ? config.email : config.emailPlaceholderLabel }))}</p><p class="muted">${esc(t('footer.rights'))}</p></div>
+    <div><h2>${esc(t('footer.whatsapp'))}</h2><p>${esc(t('footer.placeholder', { number: phone }))}</p><p>${esc(t('footer.emailPlaceholder', { email: config.emailConfigured ? config.email : config.emailPlaceholderLabel }))}</p><p class="muted">${esc(t('footer.rights'))}</p><p class="muted">${esc(t('footer.models'))}</p></div>
   </footer>`;
 }
 
@@ -428,7 +435,7 @@ function damagePage(): string {
     <p class="error" id="panels-error" hidden>${esc(t('errors.panels'))}</p>
     <div class="btn-row">
       <button type="button" class="btn-ghost" data-action="back" data-step="vehicle">${esc(t('common.back'))}</button>
-      <button type="button" class="btn-primary" data-action="continue-damage">${esc(t(currentQuote().assessment && !currentQuote().empty ? 'damage.continueContact' : 'damage.continueQuote'))}</button>
+      <button type="button" class="btn-primary" data-action="continue-damage">${esc(t(currentQuote().assessment ? 'damage.continueContact' : 'damage.continueQuote'))}</button>
     </div>
   </section>`;
 }
@@ -451,6 +458,7 @@ function editorHtml(): string {
     pins.push(`<button type="button" class="chip" data-action="pin" data-pin="${esc(edge.neighbour)}" data-u="${point.u}" data-v="${point.v}">${esc(t('damage.near', { name: panelLabel(edge.neighbour) }))}</button>`);
   });
   return `<p class="kicker">${esc(t('damage.selected'))} · ${esc(panelLabel(id))}</p>
+    ${job.strokes.length === 0 ? `<p class="hint">${esc(t('damage.unmarked'))}</p>` : ''}
     <fieldset><legend>${esc(t('damage.what'))}</legend><div class="choices">${defects}</div></fieldset>
     <fieldset><legend>${esc(t('damage.size'))}</legend><div class="choices">${sizes}</div></fieldset>
     <fieldset><legend>${esc(t('damage.tool'))}</legend><div class="choices">${tools}</div></fieldset>
@@ -649,22 +657,23 @@ function refreshHud(): void {
   const kicker = document.getElementById('hud-kicker');
   if (total && note && kicker) {
     kicker.textContent = config.examplePrices ? `${t('hud.live')} · ${t('hud.example')}` : t('hud.live');
-    if (quote.empty) {
-      total.dataset.mode = 'empty';
-      total.dataset.cents = '';
-      total.textContent = t('hud.empty');
-      note.textContent = '';
-    } else if (quote.assessment || !quote.totals) {
+    if (quote.assessment) {
       total.dataset.mode = 'assessment';
       total.dataset.cents = '';
       total.textContent = t('hud.assessment');
       note.textContent = t('hud.assessmentBody');
       announce(t('hud.assessment'));
+    } else if (quote.empty || !quote.totals) {
+      total.dataset.mode = 'empty';
+      total.dataset.cents = '';
+      total.textContent = t('hud.empty');
+      note.textContent = '';
     } else {
       total.dataset.mode = 'price';
       total.dataset.cents = String(Math.round(quote.totals.total * 100));
       total.textContent = formatMoney(quote.totals.total);
-      note.textContent = t('hud.items', { n: quote.lines.filter((line) => line.kind !== 'blend').length });
+      const count = quote.lines.length;
+      note.textContent = count === 1 ? t('hud.item') : t('hud.items', { n: count });
       announce(`${t('hud.live')} ${formatMoney(quote.totals.total)}`);
     }
   }
@@ -686,7 +695,7 @@ function refreshHud(): void {
     node.classList.toggle('is-blend', ids.includes(id));
   });
   const cont = document.querySelector('[data-action="continue-damage"]');
-  if (cont) cont.textContent = t(!quote.empty && quote.assessment ? 'damage.continueContact' : 'damage.continueQuote');
+  if (cont) cont.textContent = t(quote.assessment ? 'damage.continueContact' : 'damage.continueQuote');
 }
 
 function announce(text: string): void {
@@ -731,6 +740,8 @@ async function bootGL(): Promise<void> {
     const stage = document.getElementById('stage');
     if (!stage) return;
     gl = mountWebGL(stage);
+    const badge = document.getElementById('view-badge');
+    if (badge) badge.textContent = t('hero.view3d');
     gl.onPick((id) => selectPanel(id));
     gl.onStroke((id, stroke) => addStroke(id, stroke));
     syncStage(false);
@@ -979,12 +990,16 @@ function onClick(event: Event): void {
   if (action === 'continue-damage') {
     const quote = currentQuote();
     const error = document.getElementById('panels-error');
+    if (quote.assessment) {
+      go('contact');
+      return;
+    }
     if (quote.empty) {
       if (error) error.hidden = false;
       document.getElementById('panel-list')?.querySelector('button')?.focus();
       return;
     }
-    go(quote.assessment ? 'contact' : 'quote');
+    go('quote');
   }
   if (action === 'pdf') void makePdf();
   if (action === 'share') void shareOut();
@@ -1229,21 +1244,82 @@ function openPreview(id: string, kind: string): void {
   dialog.showModal();
 }
 
+async function fitJpeg(dataUrl: string): Promise<string> {
+  const image = await loadDataUrl(dataUrl);
+  const max = 1200;
+  const scale = Math.min(1, max / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.75);
+}
+
+function loadDataUrl(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('image'));
+    image.src = dataUrl;
+  });
+}
+
+async function jpegPicture(caption: string, dataUrl: string): Promise<{ caption: string; dataUrl: string }> {
+  return { caption, dataUrl: await fitJpeg(dataUrl) };
+}
+
+function panelCaption(id: string): string {
+  const job = state.panels[id];
+  if (!job) return panelLabel(id);
+  return `${panelLabel(id)} — ${t(`defects.${job.defect}`)} — ${t(`sizes.${job.size}Hint`)}`;
+}
+
 async function makePdf(): Promise<void> {
   const quote = currentQuote();
-  const images = [];
+  const byPanel = new Map<string, { caption: string; dataUrl: string }[]>();
+  const gallery: { caption: string; dataUrl: string }[] = [];
+  const add = async (id: string, caption: string, dataUrl: string | null | undefined) => {
+    if (!dataUrl) return;
+    const picture = await jpegPicture(caption, dataUrl);
+    gallery.push(picture);
+    const list = byPanel.get(id) ?? [];
+    list.push(picture);
+    byPanel.set(id, list);
+  };
   for (const id of state.panelOrder) {
     const job = state.panels[id];
-    if (job?.snapshot) images.push({ title: t('quote.snapAlt', { panel: panelLabel(id) }), dataUrl: job.snapshot });
-    if (job?.mapShot) images.push({ title: t('damage.map'), dataUrl: job.mapShot });
-    for (const photo of job?.photos ?? []) images.push({ title: photo.name, dataUrl: await fileUrl(photo.file) });
+    const caption = panelCaption(id);
+    await add(id, caption, job?.snapshot);
+    await add(id, caption, job?.mapShot);
+    for (const photo of job?.photos ?? []) await add(id, caption, await fileUrl(photo.file));
   }
-  for (const photo of [...(state.wheels?.photos ?? []), ...state.extraPhotos]) {
-    images.push({ title: photo.name, dataUrl: await fileUrl(photo.file) });
+  if (state.wheels) {
+    const caption = `${panelLabel('wheels')} — ${t(state.wheels.service === 'diamondCut' ? 'wheels.diamond' : 'wheels.kerb')} — ×${state.wheels.count}`;
+    for (const photo of state.wheels.photos) await add('wheels', caption, await fileUrl(photo.file));
   }
-  const lines = quote.assessment
-    ? quote.work.map((item) => item.panelId ? `${panelLabel(item.panelId)} — ${item.defect ? t(`defects.${item.defect}`) : item.service}` : t(`whole.${item.service}`))
-    : quote.lines.map((line) => `${lineTitle(line)}  ${formatMoney(line.total)}`);
+  for (const photo of state.extraPhotos) {
+    gallery.push(await jpegPicture(photo.name, await fileUrl(photo.file)));
+  }
+  const wheelServices = new Set(['diamondCut', 'kerbRepairPaint', 'aquaBlast', 'colourChange']);
+  const takePictures = (id: string | undefined, service?: string, blend = false) => {
+    if (blend) return [];
+    const key = id || (service && wheelServices.has(service) ? 'wheels' : '');
+    if (!key) return [];
+    const pictures = byPanel.get(key) ?? [];
+    byPanel.delete(key);
+    return pictures;
+  };
+  const priced = quote.assessment
+    ? quote.work.map((item) => ({
+      text: item.panelId ? `${panelLabel(item.panelId)} — ${item.defect ? t(`defects.${item.defect}`) : item.service}` : t(`whole.${item.service}`),
+      pictures: takePictures(item.panelId, item.service),
+    }))
+    : quote.lines.map((line) => ({
+      text: `${lineTitle(line)}  ${formatMoney(line.total)}`,
+      pictures: takePictures(line.panelId, line.service, line.kind === 'blend'),
+    }));
   const totals = !quote.assessment && quote.totals ? [
     `${t('quote.subtotal')}: ${formatMoney(quote.totals.subtotal)}`,
     `${vatLabel()}: ${formatMoney(quote.totals.vat)}`,
@@ -1254,10 +1330,18 @@ async function makePdf(): Promise<void> {
     ref: `${state.ref} · ${vehicleLine()} · ${state.registration}`,
     assessment: quote.assessment,
     example: config.examplePrices,
-    lines: [vehicleLine(), state.name, state.phone, state.email, ...lines, ...quote.blendNotes.map((note) => `${t('damage.blendExplain')} ${note.neighbours.map(panelLabel).join(', ')}`)],
+    lines: [
+      { text: vehicleLine(), pictures: [] },
+      { text: state.name, pictures: [] },
+      { text: state.phone, pictures: [] },
+      { text: state.email, pictures: [] },
+      ...priced,
+      ...quote.blendNotes.map((note) => ({ text: `${t('damage.blendExplain')} ${note.neighbours.map(panelLabel).join(', ')}`, pictures: [] })),
+    ],
     totals,
     disclaimer: quote.assessment ? t('contact.lead') : t('quote.disclaimer', { rate: vatPercent() }),
-    images,
+    photosTitle: t('quote.photosTitle'),
+    gallery,
   });
 }
 

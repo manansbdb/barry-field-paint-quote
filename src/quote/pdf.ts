@@ -1,6 +1,11 @@
-export interface PdfImage {
-  title: string;
+export interface PdfPicture {
+  caption: string;
   dataUrl: string;
+}
+
+export interface PdfLine {
+  text: string;
+  pictures: PdfPicture[];
 }
 
 export interface PdfDoc {
@@ -8,10 +13,11 @@ export interface PdfDoc {
   ref: string;
   assessment: boolean;
   example: boolean;
-  lines: string[];
+  lines: PdfLine[];
   totals: string[];
   disclaimer: string;
-  images: PdfImage[];
+  photosTitle: string;
+  gallery: PdfPicture[];
 }
 
 export async function downloadQuotePdf(doc: PdfDoc): Promise<void> {
@@ -19,7 +25,28 @@ export async function downloadQuotePdf(doc: PdfDoc): Promise<void> {
   const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const margin = 40;
+  const contentWidth = pageWidth - margin * 2;
   let y = 46;
+  let imageAlias = 0;
+
+  const newPage = () => {
+    pdf.addPage();
+    y = 48;
+  };
+
+  const writeBlock = (text: string, size = 10) => {
+    pdf.setFontSize(size);
+    const wrapped = pdf.splitTextToSize(text, contentWidth) as string[];
+    if (y + wrapped.length * 13 > 780) newPage();
+    pdf.text(wrapped, margin, y);
+    y += wrapped.length * 13 + 4;
+  };
+
+  const drawJpeg = (picture: PdfPicture, x: number, yPos: number, w: number, h: number) => {
+    imageAlias += 1;
+    const alias = `img${imageAlias}`;
+    pdf.addImage(picture.dataUrl, 'JPEG', x, yPos, w, h, alias);
+  };
 
   pdf.setFillColor(255, 196, 0);
   pdf.rect(margin, 32, 36, 6, 'F');
@@ -51,39 +78,76 @@ export async function downloadQuotePdf(doc: PdfDoc): Promise<void> {
     y += 16;
   }
 
-  const writeBlock = (text: string) => {
-    const wrapped = pdf.splitTextToSize(text, pageWidth - margin * 2) as string[];
-    if (y + wrapped.length * 13 > 780) {
-      pdf.addPage();
-      y = 48;
+  pdf.setFont('helvetica', 'normal');
+  for (const line of doc.lines) {
+    writeBlock(line.text);
+    if (!line.pictures.length) continue;
+    const thumbW = 108;
+    const thumbH = 72;
+    const gap = 8;
+    let x = margin;
+    for (const picture of line.pictures) {
+      if (x + thumbW > margin + contentWidth) {
+        x = margin;
+        y += thumbH + 8;
+      }
+      if (y + thumbH > 780) {
+        newPage();
+        x = margin;
+      }
+      try {
+        drawJpeg(picture, x, y, thumbW, thumbH);
+      } catch {
+        writeBlock('(image unavailable)');
+      }
+      x += thumbW + gap;
     }
-    pdf.text(wrapped, margin, y);
-    y += wrapped.length * 13 + 4;
-  };
+    y += thumbH + 10;
+  }
 
-  pdf.setFontSize(10);
-  doc.lines.forEach(writeBlock);
   y += 6;
   pdf.setFont('helvetica', 'bold');
-  doc.totals.forEach(writeBlock);
+  doc.totals.forEach((line) => writeBlock(line));
   pdf.setFont('helvetica', 'normal');
   y += 8;
   writeBlock(doc.disclaimer);
 
-  for (const image of doc.images.slice(0, 8)) {
-    if (y > 620) {
-      pdf.addPage();
-      y = 48;
-    }
-    writeBlock(image.title);
-    try {
-      const kind = image.dataUrl.includes('image/png') ? 'PNG' : 'JPEG';
-      pdf.addImage(image.dataUrl, kind, margin, y, 220, 124);
-      y += 136;
-    } catch {
-      writeBlock('(image unavailable)');
+  if (doc.gallery.length) {
+    y += 8;
+    if (y > 700) newPage();
+    pdf.setFont('helvetica', 'bold');
+    writeBlock(doc.photosTitle, 14);
+    pdf.setFont('helvetica', 'normal');
+    const columns = 2;
+    const gap = 12;
+    const cellW = (contentWidth - gap) / columns;
+    const cellH = cellW * 0.68;
+    const captionH = 22;
+    const blockH = captionH + cellH + 10;
+    let column = 0;
+    for (const picture of doc.gallery) {
+      if (column === 0 && y + blockH > 790) newPage();
+      const x = margin + column * (cellW + gap);
+      const caption = pdf.splitTextToSize(picture.caption, cellW).slice(0, 2) as string[];
+      pdf.setFontSize(8);
+      pdf.text(caption, x, y + 9);
+      try {
+        drawJpeg(picture, x, y + captionH, cellW, cellH);
+      } catch {
+        pdf.setFontSize(9);
+        pdf.text('(image unavailable)', x, y + captionH);
+      }
+      column += 1;
+      if (column === columns) {
+        column = 0;
+        y += blockH;
+      }
     }
   }
 
-  pdf.save(`Barry-Field-${doc.ref}.pdf`);
+  const safeName = doc.ref.replace(/\s*·\s*/g, '-').replace(/[^\w.-]+/g, '-').replace(/-+/g, '-');
+  if (new URLSearchParams(location.search).has('fresh')) {
+    (window as Window & { __quotePdf?: string }).__quotePdf = pdf.output('datauristring');
+  }
+  pdf.save(`Barry-Field-${safeName}.pdf`);
 }

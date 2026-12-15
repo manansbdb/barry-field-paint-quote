@@ -24,7 +24,16 @@ body { margin: 0; min-height: 100vh; background:
   radial-gradient(700px 380px at -10% 20%, rgba(227, 27, 35, 0.08), transparent 50%),
   var(--bg);
 }
-body.has-hud { padding-bottom: 7rem; }
+body.has-hud {
+  padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+}
+body.has-hud main {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+body.has-hud :is(input, select, textarea, button, table, .panel-list, .form-card, .side-card) {
+  scroll-margin-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+}
 img { max-width: 100%; height: auto; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--yellow); }
@@ -73,7 +82,7 @@ a:hover { color: #ffe08a; }
 .nav-links { display: flex; gap: 1rem; margin-left: auto; list-style: none; padding: 0; }
 .nav-links a { color: var(--text); text-decoration: none; font-weight: 600; }
 .header-actions { display: flex; align-items: center; gap: 0.5rem; }
-.menu-btn { display: none; }
+.btn-ghost.menu-btn { display: none; }
 
 .glass {
   background: var(--glass);
@@ -117,6 +126,7 @@ h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); }
   view-transition-name: car-stage;
 }
 .stage .gl-canvas, .stage .car-svg { width: 100%; height: 100%; display: block; }
+.stage:has(.gl-canvas) .car-svg { display: none; }
 .stage .gl-canvas { position: absolute; inset: 0; }
 .car-svg [data-panel] { fill: var(--paint, #d01218); stroke: #1a1c1f; stroke-width: 2; cursor: pointer; }
 .car-svg [data-panel].is-on { stroke: var(--yellow); stroke-width: 4; filter: drop-shadow(0 0 6px #ffc400); }
@@ -133,7 +143,10 @@ h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); }
 }
 .estimate-card { position: absolute; right: 0.7rem; bottom: 0.7rem; padding: 0.8rem 1rem; min-width: 180px; z-index: 2; }
 .estimate-card strong { display: block; font-size: 1.7rem; color: var(--yellow); }
-.stage-tools { position: absolute; left: 0.7rem; bottom: 0.7rem; display: flex; gap: 0.35rem; z-index: 2; }
+.stage-tools {
+  position: absolute; left: 0.45rem; right: 0.45rem; bottom: 0.45rem; z-index: 3;
+  display: flex; flex-wrap: wrap; align-content: flex-end; gap: 0.35rem; max-width: none;
+}
 .chip, .choice {
   min-height: 2.5rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); padding: 0.35rem 0.8rem; cursor: pointer;
 }
@@ -184,8 +197,10 @@ textarea { min-height: 6rem; resize: vertical; }
     linear-gradient(to bottom, rgba(255,196,0,0.22), transparent var(--blend), transparent calc(100% - var(--blend)), rgba(255,196,0,0.22));
 }
 .live-hud {
-  position: fixed; z-index: 40; left: 50%; bottom: 0.8rem; transform: translateX(-50%);
-  width: min(520px, calc(100% - 1.2rem)); padding: 0.75rem 1rem; display: flex; justify-content: space-between; gap: 0.8rem; align-items: center;
+  position: fixed; z-index: 40; left: 50%; transform: translateX(-50%);
+  bottom: max(0.6rem, env(safe-area-inset-bottom, 0px));
+  width: min(520px, calc(100% - 1.5rem)); padding: 0.7rem 0.9rem;
+  display: flex; justify-content: space-between; gap: 0.8rem; align-items: center;
   pointer-events: none;
 }
 .live-hud strong { font-size: 1.45rem; color: var(--yellow); }
@@ -214,7 +229,8 @@ dialog img { width: 100%; height: auto; }
   .site-header { flex-wrap: wrap; }
   .header-actions { margin-left: auto; }
   .nav-links { display: none; }
-  .menu-btn { display: inline-flex; }
+  .btn-ghost.menu-btn { display: inline-flex; }
+  .stage-tools .chip { padding: 0.28rem 0.55rem; min-height: 2.25rem; font-size: 0.8rem; }
   .nav-links:popover-open, .nav-links.open {
     display: flex; flex-direction: column; position: fixed; inset: 4.2rem 1rem auto; padding: 0.8rem;
     background: var(--surface); border-radius: 12px; border: 1px solid var(--border);

@@ -359,7 +359,16 @@ export function totalise(lines: PricedLine[], table: PricingTable = pricing): Qu
   };
 }
 
+/** A panel with an empty mark list is selected but not yet damaged, so it is not priced. */
+export function onlyMarkedPanels(input: QuoteInput): QuoteInput {
+  return {
+    ...input,
+    panels: input.panels.filter((panel) => panel.marks == null || panel.marks.length > 0),
+  };
+}
+
 export function buildQuote(input: QuoteInput, table: PricingTable = pricing): QuoteResult {
+  input = onlyMarkedPanels(input);
   const reasons = assessmentReasons(input, table);
   const empty = input.panels.length === 0 && !input.wheels && input.wholeCar.length === 0;
   const blendNotes = blendNotesFor(input, table);
@@ -374,6 +383,9 @@ export function buildQuote(input: QuoteInput, table: PricingTable = pricing): Qu
   }
   if (reasons.length > 0) {
     return { assessment: true, reasons, empty, lines: [], work, blendNotes, totals: null };
+  }
+  if (empty) {
+    return { assessment: false, reasons: [], empty: true, lines: [], work, blendNotes, totals: null };
   }
   const priced = priceSelection(input, table);
   return { assessment: false, reasons: [], empty, lines: priced.lines, work, blendNotes, totals: priced.totals };
