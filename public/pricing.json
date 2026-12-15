@@ -1,0 +1,238 @@
+{
+  "_note": "EXAMPLE / PLACEHOLDER VALUES ONLY. Not market data. The shop must edit every number before going live and set examplePrices to false in src/config.json. Reference band for sanity checks only (ShamFix, Oct 2026, Irish aggregate): one panel €250–€450, 2–4 panels €600–€1,500, full same-colour respray €2,000–€3,500. Those figures are NOT used as prices.",
+  "currency": "EUR",
+  "locale": {
+    "en": "en-IE",
+    "pt": "pt-BR"
+  },
+  "vatRate": 0.23,
+  "labourRatePerHour": 55,
+  "estimateRangePercent": 10,
+  "blendDistance": 0.15,
+  "_blendNote": "Blend ONLY when a mark is within blendDistance (UV 0–1) of a seam. A mark in the middle of a panel blends nothing. Each edge names the panel across that seam. Right-hand panels mirror the L entries. Example: front door u near 0 blends the rear door; front door u near 1 and v near 0 blends the bumper; u=0.5 v=0.5 blends nobody.",
+  "blendEdges": {
+    "frontDoorL": [
+      { "axis": "u", "end": "max", "neighbour": "frontWingL", "from": 0.22, "to": 1 },
+      { "axis": "u", "end": "max", "neighbour": "frontBumper", "from": 0, "to": 0.28 },
+      { "axis": "u", "end": "min", "neighbour": "rearDoorL" },
+      { "axis": "v", "end": "min", "neighbour": "sillL" }
+    ],
+    "rearDoorL": [
+      { "axis": "u", "end": "max", "neighbour": "frontDoorL" },
+      { "axis": "u", "end": "min", "neighbour": "rearQuarterL" },
+      { "axis": "v", "end": "min", "neighbour": "sillL" }
+    ],
+    "frontWingL": [
+      { "axis": "u", "end": "min", "neighbour": "frontDoorL" },
+      { "axis": "u", "end": "max", "neighbour": "frontBumper" },
+      { "axis": "v", "end": "max", "neighbour": "bonnet" }
+    ],
+    "rearQuarterL": [
+      { "axis": "u", "end": "max", "neighbour": "rearDoorL" },
+      { "axis": "u", "end": "min", "neighbour": "bootTailgate" },
+      { "axis": "v", "end": "min", "neighbour": "rearBumper" }
+    ],
+    "sillL": [
+      { "axis": "v", "end": "max", "neighbour": "frontDoorL", "from": 0.45, "to": 1 },
+      { "axis": "v", "end": "max", "neighbour": "rearDoorL", "from": 0, "to": 0.55 }
+    ],
+    "mirrorL": [
+      { "axis": "u", "end": "min", "neighbour": "frontDoorL" },
+      { "axis": "u", "end": "max", "neighbour": "frontDoorL" },
+      { "axis": "v", "end": "min", "neighbour": "frontDoorL" },
+      { "axis": "v", "end": "max", "neighbour": "frontDoorL" }
+    ],
+    "bonnet": [
+      { "axis": "u", "end": "min", "neighbour": "frontWingL" },
+      { "axis": "u", "end": "max", "neighbour": "frontWingR" },
+      { "axis": "v", "end": "max", "neighbour": "frontBumper" }
+    ],
+    "roof": [
+      { "axis": "v", "end": "max", "neighbour": "bonnet" },
+      { "axis": "v", "end": "min", "neighbour": "bootTailgate" }
+    ],
+    "bootTailgate": [
+      { "axis": "u", "end": "min", "neighbour": "rearQuarterL" },
+      { "axis": "u", "end": "max", "neighbour": "rearQuarterR" },
+      { "axis": "v", "end": "min", "neighbour": "rearBumper" }
+    ],
+    "frontBumper": [
+      { "axis": "v", "end": "max", "neighbour": "bonnet" },
+      { "axis": "u", "end": "min", "neighbour": "frontWingL" },
+      { "axis": "u", "end": "max", "neighbour": "frontWingR" }
+    ],
+    "rearBumper": [
+      { "axis": "v", "end": "max", "neighbour": "bootTailgate" },
+      { "axis": "u", "end": "min", "neighbour": "rearQuarterL" },
+      { "axis": "u", "end": "max", "neighbour": "rearQuarterR" }
+    ]
+  },
+  "markSizes": {
+    "S": "coin",
+    "M": "palm",
+    "L": "larger"
+  },
+  "defects": {
+    "scratch": { "service": "scratchChip", "online": true },
+    "deepScratch": { "service": "smartRepair", "online": true },
+    "chip": { "service": "scratchChip", "online": true },
+    "dent": { "service": "dentFillRespray", "online": true },
+    "scuff": { "service": "smartRepair", "bumperService": "bumperScuff", "online": true },
+    "crack": { "service": "replacePaint", "online": false, "reason": "parts" },
+    "peelingClear": { "service": "polish", "online": true }
+  },
+  "_onlineQuote": {
+    "services": ["scratchChip", "smartRepair", "dentFillRespray", "bumperScuff", "polish"],
+    "sizes": ["coin", "palm"],
+    "assessmentServices": ["fullRespray", "replacePaint"],
+    "note": "Online prices cover small touch-ups, small dents, bumper scuffs, polish and wheels only. Large damage, parts and insurance claims are assessed in person and must not show a price."
+  },
+  "finishMultipliers": {
+    "solid": 1,
+    "metallic": 1.15,
+    "pearl3": 1.35,
+    "matte": 1.3
+  },
+  "panels": {
+    "bonnet": { "size": 1.2 },
+    "roof": { "size": 1.3 },
+    "bootTailgate": { "size": 1.1 },
+    "frontBumper": { "size": 1, "plastic": true },
+    "rearBumper": { "size": 1, "plastic": true },
+    "frontWingL": { "size": 0.8 },
+    "frontWingR": { "size": 0.8 },
+    "frontDoorL": { "size": 1 },
+    "frontDoorR": { "size": 1 },
+    "rearDoorL": { "size": 1 },
+    "rearDoorR": { "size": 1 },
+    "rearQuarterL": { "size": 1.1 },
+    "rearQuarterR": { "size": 1.1 },
+    "mirrorL": { "size": 0.3, "plastic": true },
+    "mirrorR": { "size": 0.3, "plastic": true },
+    "sillL": { "size": 0.5 },
+    "sillR": { "size": 0.5 }
+  },
+  "adjacency": {
+    "frontDoorL": ["frontWingL", "rearDoorL"],
+    "frontDoorR": ["frontWingR", "rearDoorR"],
+    "rearDoorL": ["frontDoorL", "rearQuarterL"],
+    "rearDoorR": ["frontDoorR", "rearQuarterR"],
+    "frontWingL": ["frontDoorL", "bonnet"],
+    "frontWingR": ["frontDoorR", "bonnet"],
+    "rearQuarterL": ["rearDoorL", "bootTailgate"],
+    "rearQuarterR": ["rearDoorR", "bootTailgate"],
+    "bonnet": ["frontWingL", "frontWingR"],
+    "bootTailgate": ["rearQuarterL", "rearQuarterR"],
+    "roof": ["bonnet", "bootTailgate"],
+    "sillL": ["frontDoorL", "rearDoorL"],
+    "sillR": ["frontDoorR", "rearDoorR"],
+    "mirrorL": ["frontDoorL"],
+    "mirrorR": ["frontDoorR"]
+  },
+  "panelServices": {
+    "scratchChip": {
+      "hours": 1,
+      "materials": 25,
+      "label": { "en": "Scratch / stone-chip repair", "pt": "Risco / pedrisco" }
+    },
+    "smartRepair": {
+      "hours": 1.5,
+      "materials": 40,
+      "label": { "en": "SMART spot repair", "pt": "Reparo SMART localizado" }
+    },
+    "dentFillRespray": {
+      "hours": 4,
+      "materials": 110,
+      "label": { "en": "Small dent fill + respray", "pt": "Massa pequena + repintura" }
+    },
+    "bumperScuff": {
+      "hours": 1.75,
+      "materials": 45,
+      "label": { "en": "Bumper scuff repair", "pt": "Reparo de raspado no para-choque" }
+    },
+    "fullRespray": {
+      "hours": 3.5,
+      "materials": 110,
+      "label": { "en": "Full panel respray", "pt": "Repintura completa da peça" }
+    },
+    "replacePaint": {
+      "hours": 4.5,
+      "materials": 110,
+      "partsOnRequest": true,
+      "label": { "en": "Replace panel + paint (part quoted on inspection)", "pt": "Trocar peça + pintar (peça orçada na avaliação)" }
+    },
+    "polish": {
+      "hours": 0.75,
+      "materials": 15,
+      "finishIndependent": true,
+      "label": { "en": "Paint correction / polish", "pt": "Polimento / correção" }
+    }
+  },
+  "damageSizeMultipliers": {
+    "coin": 0.8,
+    "palm": 1,
+    "larger": 1.3,
+    "_appliesTo": ["scratchChip", "smartRepair", "dentFillRespray", "bumperScuff"]
+  },
+  "addOns": {
+    "plasticRepair": {
+      "hours": 1.5,
+      "materials": 20,
+      "label": { "en": "Plastic bumper repair", "pt": "Reparo de para-choque plástico" }
+    },
+    "blendPerAdjacentPanel": {
+      "hours": 1,
+      "materials": 35,
+      "label": { "en": "Blend into adjacent panel", "pt": "Esfumar na peça vizinha" }
+    },
+    "clearCoat": {
+      "included": true,
+      "label": { "en": "Clear coat / lacquer", "pt": "Verniz" }
+    }
+  },
+  "wholeCar": {
+    "fullRespraySameColour": {
+      "from": 2000,
+      "assessmentOnly": true,
+      "label": { "en": "Full respray, same colour (in-person assessment)", "pt": "Pintura geral, mesma cor (avaliação presencial)" }
+    },
+    "colourChange": {
+      "from": 3000,
+      "assessmentOnly": true,
+      "label": { "en": "Colour change incl. shuts (in-person assessment)", "pt": "Mudança de cor com batentes (avaliação presencial)" }
+    },
+    "paintCorrectionFull": {
+      "flat": 250,
+      "assessmentOnly": true,
+      "label": { "en": "Full machine polish / paint correction (in-person assessment)", "pt": "Polimento técnico completo (avaliação presencial)" }
+    },
+    "ceramicCoating": {
+      "flat": 400,
+      "assessmentOnly": true,
+      "label": { "en": "Ceramic coating (in-person assessment)", "pt": "Vitrificação / coating cerâmico (avaliação presencial)" }
+    }
+  },
+  "wheels": {
+    "perWheel": {
+      "kerbRepairPaint": {
+        "flat": 80,
+        "label": { "en": "Kerb repair + paint (colour/gloss/satin)", "pt": "Reparo de raspado + pintura" }
+      },
+      "diamondCut": {
+        "flat": 110,
+        "label": { "en": "Diamond cut refurbishment", "pt": "Diamantada (diamond cut)" }
+      },
+      "colourChange": {
+        "flat": 20,
+        "addOn": true,
+        "label": { "en": "Custom colour (add-on)", "pt": "Cor personalizada (adicional)" }
+      },
+      "aquaBlast": {
+        "flat": 25,
+        "label": { "en": "Aqua blast strip & clean", "pt": "Aqua blast (jateamento úmido)" }
+      }
+    },
+    "finishes": ["silver", "gunmetal", "gloss black", "satin black", "custom colour", "diamond cut"]
+  },
+  "formula": "panelLine = hours*size*sizeMult*labourRate + materials*size*sizeMult*finishMultiplier (+ plasticRepair add-on on plastic panels for dent/full/replace, and always for bumperScuff: hours*labourRate + materials, NOT finish-multiplied); blend = nAdjacent*(1.0h*labourRate + 35*finishMultiplier), skipping neighbours that are themselves being resprayed; wheels = flat*count; subtotal = sum(lines); vat = round2(subtotal*vatRate); total = subtotal+vat; display range = total ± estimateRangePercent. Online quote is suppressed (no amounts) for insurance, size 'larger', replace/full respray, or whole-car work. Worked example of the formula (not offered as an instant online price): door full respray metallic 319.00 + blend x2 190.50 + front bumper plastic repair+respray 421.50 + 4 diamond cut 440.00 + 4 aqua blast 100.00 = 1471.00; VAT 338.33; total 1809.33."
+}

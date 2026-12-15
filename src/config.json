@@ -1,0 +1,35 @@
+{
+  "_note": "Shop identity and contact placeholders. Prices live in public/pricing.json. Replace every CONFIG_* value before going live, then set examplePrices to false.",
+  "shopName": "Barry Field Crash Repairs",
+  "shortName": "BF Crash Repairs",
+  "legalName": "Barry Field Crash Repairs",
+  "cityLine": "Cork, Ireland",
+  "address": {
+    "line1": "Corban's Sq",
+    "city": "Cork",
+    "region": "Co. Cork",
+    "country": "Ireland",
+    "eircode": "T23 NV22",
+    "near": "Near Old Youghal Road"
+  },
+  "hours": {
+    "monFri": ["09:00", "17:30"],
+    "sat": ["09:00", "13:00"],
+    "sun": null
+  },
+  "instagram": "https://instagram.com/barryfieldcrash",
+  "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Barry%20Field%20Crash%20Repairs%20Corban%27s%20Square%20Cork%20T23%20NV22",
+  "whatsappNumber": "353000000000",
+  "whatsappConfigured": false,
+  "whatsappPlaceholderLabel": "[CONFIG: WHATSAPP_NUMBER]",
+  "email": "quotes@example.com",
+  "emailConfigured": false,
+  "emailPlaceholderLabel": "[CONFIG: SHOP_EMAIL]",
+  "phoneDisplay": "+353 00 000 0000",
+  "phoneTel": "",
+  "examplePrices": true,
+  "currency": "EUR",
+  "_vatNote": "PLACEHOLDER. Irish VAT rate used on every quote. Edit this before going live.",
+  "vatRate": 0.23,
+  "labourRatePerHour": 55
+}
