@@ -35,6 +35,7 @@
     "play": "Play motion",
     "scan": "Panel scan",
     "view2d": "2D side view — the panel list works the same",
+    "view3d": "3D view — spin the car, or use the panel list",
     "calloutDoor": "Front door · SMART repair",
     "calloutBonnet": "Bonnet · Stone chips",
     "calloutWheels": "Alloys · Diamond cut"
@@ -90,7 +91,7 @@
     "emailPlaceholder": "Email: {email}",
     "privacy": "No account, no analytics, and photos stay on your device until you send them.",
     "rights": "Example prices until the shop publishes its own table.",
-    "models": "Car models CC0 via Mint. Studio lighting CC0, Poly Haven."
+    "models": "Cars CC0: Kenney Car Kit and Kay Lousberg. Studio light CC0, Poly Haven."
   },
   "steps": {
     "vehicle": "Vehicle & colour",
@@ -267,7 +268,8 @@
     "disclaimer": "Based on the shop's example price table. Hidden damage, parts and the exact colour match are confirmed when we see the car. Labour rate €55/h and VAT at {rate}% are example defaults.",
     "included": "Masking, prep, lacquer, polish",
     "sendTitle": "Send it to Barry Field",
-    "sendBody": "WhatsApp opens with your itemised quote already typed. Attach the photos in the chat — the link cannot carry files. Snapshots of the marked panels are in the PDF.",
+    "sendBody": "WhatsApp opens with your itemised quote already typed. Attach the photos in the chat — the link cannot carry files. The PDF includes every photo and a snapshot of each marked panel.",
+    "photosTitle": "Photos",
     "whatsapp": "Send quote on WhatsApp",
     "pdf": "Download PDF",
     "email": "Email quote",

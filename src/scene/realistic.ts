@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { CarBuild } from './car';
 import type { BodyStyle } from './types';
 
 /**
- * CC0 car shells from Mint (mint.gg), meshopt-compressed.
- * Each file is one mesh, so panels are cut out by position on the body.
+ * Clean CC0 cars. Kenney Car Kit supplies the hatchback, saloon, SUV and van.
+ * KayKit City Builder Bits supplies the estate. Each shell is one body mesh plus
+ * separate wheels, so panels are cut from the body and the wheels stay whole.
  */
 const FILES: Record<BodyStyle, string> = {
   hatchback: 'models/hatchback.glb',
@@ -71,7 +71,6 @@ const SPANS: Record<BodyStyle, Span> = {
 };
 
 const loader = new GLTFLoader();
-loader.setMeshoptDecoder(MeshoptDecoder);
 
 function assetUrl(file: string): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -151,14 +150,90 @@ function tag(mesh: THREE.Mesh, id: string, paint: boolean, paintList: THREE.Mesh
   if (paint) paintList.push(mesh);
 }
 
+function meshLabel(mesh: THREE.Mesh): string {
+  return `${mesh.name} ${mesh.parent?.name ?? ''}`.toLowerCase();
+}
+
+/** +Z is the nose. Named front wheels decide the flip when the file faces the other way. */
+function facingSign(wheels: THREE.Mesh[]): number {
+  const point = new THREE.Vector3();
+  let front = 0;
+  let rear = 0;
+  let frontCount = 0;
+  let rearCount = 0;
+  for (const wheel of wheels) {
+    point.setFromMatrixPosition(wheel.matrixWorld);
+    const name = meshLabel(wheel);
+    if (name.includes('front')) {
+      front += point.z;
+      frontCount += 1;
+    } else if (name.includes('rear') || name.includes('back')) {
+      rear += point.z;
+      rearCount += 1;
+    }
+  }
+  if (!frontCount || !rearCount) return 1;
+  return front / frontCount >= rear / rearCount ? 1 : -1;
+}
+
+/**
+ * Weld corners that meet at a shallow angle and keep a hard edge where the
+ * faces turn sharply, so the clearcoat reads as a smooth shell.
+ */
+function creaseNormals(geo: THREE.BufferGeometry, degrees: number): THREE.BufferGeometry {
+  const src = geo.toNonIndexed();
+  const pos = src.getAttribute('position');
+  const corners = pos.count;
+  const faces = corners / 3;
+  const faceN: THREE.Vector3[] = [];
+  const va = new THREE.Vector3();
+  const vb = new THREE.Vector3();
+  const vc = new THREE.Vector3();
+  for (let face = 0; face < faces; face += 1) {
+    va.fromBufferAttribute(pos, face * 3);
+    vb.fromBufferAttribute(pos, face * 3 + 1);
+    vc.fromBufferAttribute(pos, face * 3 + 2);
+    faceN.push(new THREE.Vector3().subVectors(vb, va).cross(new THREE.Vector3().subVectors(vc, va)).normalize());
+  }
+  const groups = new Map<string, number[]>();
+  const keyOf = (index: number) => `${Math.round(pos.getX(index) * 400)},${Math.round(pos.getY(index) * 400)},${Math.round(pos.getZ(index) * 400)}`;
+  for (let index = 0; index < corners; index += 1) {
+    const key = keyOf(index);
+    const list = groups.get(key);
+    if (list) list.push(index);
+    else groups.set(key, [index]);
+  }
+  const normals = new Float32Array(corners * 3);
+  const limit = Math.cos(THREE.MathUtils.degToRad(degrees));
+  const acc = new THREE.Vector3();
+  for (let index = 0; index < corners; index += 1) {
+    const own = faceN[Math.floor(index / 3)];
+    acc.set(0, 0, 0);
+    for (const other of groups.get(keyOf(index)) ?? []) {
+      const normal = faceN[Math.floor(other / 3)];
+      if (own.dot(normal) >= limit) acc.add(normal);
+    }
+    if (acc.lengthSq() < 1e-8) acc.copy(own);
+    else acc.normalize();
+    normals[index * 3] = acc.x;
+    normals[index * 3 + 1] = acc.y;
+    normals[index * 3 + 2] = acc.z;
+  }
+  src.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.dispose();
+  return src;
+}
+
 export async function loadRealisticCar(style: BodyStyle): Promise<CarBuild> {
   const gltf = await loader.loadAsync(assetUrl(FILES[style]));
   gltf.scene.updateMatrixWorld(true);
-  const meshes: THREE.Mesh[] = [];
+  const found: THREE.Mesh[] = [];
   gltf.scene.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+    if ((obj as THREE.Mesh).isMesh) found.push(obj as THREE.Mesh);
   });
-  const source = meshes[0];
+  const wheelMeshes = found.filter((mesh) => meshLabel(mesh).includes('wheel'));
+  const bodyCandidates = found.filter((mesh) => !meshLabel(mesh).includes('wheel'));
+  const source = bodyCandidates.sort((left, right) => right.geometry.getAttribute('position').count - left.geometry.getAttribute('position').count)[0];
   if (!source) throw new Error('Car model has no mesh');
   const geometry = source.geometry;
   const position = geometry.getAttribute('position');
@@ -190,17 +265,7 @@ export async function loadRealisticCar(style: BodyStyle): Promise<CarBuild> {
     max.max(a); max.max(b); max.max(c);
   }
   const size = new THREE.Vector3().subVectors(max, min);
-  let hiMax = -Infinity;
-  let hiMin = -Infinity;
-  for (let t = 0; t < triCount; t += 40) {
-    const ia = index ? index.getX(t * 3) : t * 3;
-    read(ia, a);
-    const along = (a.z - min.z) / size.z;
-    if (along > 0.82) hiMax = Math.max(hiMax, a.y);
-    if (along < 0.18) hiMin = Math.max(hiMin, a.y);
-  }
-  const noseAtMax = hiMax < hiMin - size.y * 0.04;
-  const zSign = noseAtMax ? 1 : -1;
+  const zSign = facingSign(wheelMeshes);
   if (zSign < 0) {
     const z0 = min.z;
     const z1 = max.z;
@@ -288,7 +353,7 @@ export async function loadRealisticCar(style: BodyStyle): Promise<CarBuild> {
       }
     }
     let id = 'body';
-    if (nearest < wheelReach && h < 0.42) id = 'wheels';
+    if (wheelMeshes.length === 0 && nearest < wheelReach && h < 0.42) id = 'wheels';
     else if ((s < 0.08 || s > 0.92) && h > 0.42 && h < 0.8 && along > 0.32 && along < 0.76) id = `mirror${side}`;
     else if (along >= span.frontBumper) id = 'frontBumper';
     else if (along <= span.rearBumper) id = 'rearBumper';
@@ -316,7 +381,7 @@ export async function loadRealisticCar(style: BodyStyle): Promise<CarBuild> {
   const wheelGroups: THREE.Group[] = [];
   const rimMeshes: THREE.Mesh[] = [];
 
-  const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.92, metalness: 0 });
+  const tyreMat = new THREE.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.55, metalness: 0.35 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xc5c8cc, metalness: 0.85, roughness: 0.28 });
 
   const uvOf = (id: string) => {
@@ -332,9 +397,12 @@ export async function loadRealisticCar(style: BodyStyle): Promise<CarBuild> {
     }
     const mesh = meshFrom(bucket, uvOf(id));
     if (!mesh) continue;
+    mesh.geometry = creaseNormals(mesh.geometry, 72);
     tag(mesh, id, true, paint, selectable);
     group.add(mesh);
   }
+
+  for (const wheel of wheelMeshes) addNamedWheel(wheel, zSign, group, wheelGroups, rimMeshes, selectable, tyreMat);
 
   const fitted = new THREE.Box3().setFromObject(group);
   const fittedSize = fitted.getSize(new THREE.Vector3());
@@ -434,6 +502,43 @@ function splitWheels(
     group.add(hub);
     wheelGroups.push(hub);
   }
+}
+
+function addNamedWheel(
+  source: THREE.Mesh,
+  zSign: number,
+  group: THREE.Group,
+  wheelGroups: THREE.Group[],
+  rimMeshes: THREE.Mesh[],
+  selectable: THREE.Mesh[],
+  tyreMat: THREE.Material,
+) {
+  const geo = source.geometry.clone();
+  geo.applyMatrix4(source.matrixWorld);
+  if (zSign < 0) {
+    const pos = geo.getAttribute('position');
+    const nrm = geo.getAttribute('normal');
+    for (let i = 0; i < pos.count; i += 1) {
+      pos.setZ(i, -pos.getZ(i));
+      if (nrm) nrm.setZ(i, -nrm.getZ(i));
+    }
+  }
+  geo.computeBoundingBox();
+  const box = geo.boundingBox;
+  if (!box) return;
+  const center = box.getCenter(new THREE.Vector3());
+  geo.translate(-center.x, -center.y, -center.z);
+  const mesh = new THREE.Mesh(creaseNormals(geo, 40), tyreMat);
+  mesh.userData.panelId = 'wheels';
+  mesh.castShadow = true;
+  const hub = new THREE.Group();
+  hub.position.copy(center);
+  hub.userData.panelId = 'wheels';
+  hub.add(mesh);
+  group.add(hub);
+  wheelGroups.push(hub);
+  rimMeshes.push(mesh);
+  selectable.push(mesh);
 }
 
 export function studioUrl(): string {

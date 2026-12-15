@@ -108,10 +108,11 @@ export function mountWebGL(host: HTMLElement): StageApi {
   const useBloom = !lowPower && motionOK();
   const renderer = new THREE.WebGLRenderer({
     antialias: !mobile,
-    alpha: true,
+    alpha: false,
     powerPreference: 'high-performance',
     preserveDrawingBuffer: true,
   });
+  renderer.setClearColor(0x090b10, 1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.6));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -123,6 +124,7 @@ export function mountWebGL(host: HTMLElement): StageApi {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', host.dataset.canvasLabel || '3D car');
   host.appendChild(canvas);
+  host.querySelector('.car-svg')?.remove();
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 40);

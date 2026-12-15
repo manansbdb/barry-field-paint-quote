@@ -740,6 +740,8 @@ async function bootGL(): Promise<void> {
     const stage = document.getElementById('stage');
     if (!stage) return;
     gl = mountWebGL(stage);
+    const badge = document.getElementById('view-badge');
+    if (badge) badge.textContent = t('hero.view3d');
     gl.onPick((id) => selectPanel(id));
     gl.onStroke((id, stroke) => addStroke(id, stroke));
     syncStage(false);
@@ -1242,21 +1244,82 @@ function openPreview(id: string, kind: string): void {
   dialog.showModal();
 }
 
+async function fitJpeg(dataUrl: string): Promise<string> {
+  const image = await loadDataUrl(dataUrl);
+  const max = 1200;
+  const scale = Math.min(1, max / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.75);
+}
+
+function loadDataUrl(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('image'));
+    image.src = dataUrl;
+  });
+}
+
+async function jpegPicture(caption: string, dataUrl: string): Promise<{ caption: string; dataUrl: string }> {
+  return { caption, dataUrl: await fitJpeg(dataUrl) };
+}
+
+function panelCaption(id: string): string {
+  const job = state.panels[id];
+  if (!job) return panelLabel(id);
+  return `${panelLabel(id)} — ${t(`defects.${job.defect}`)} — ${t(`sizes.${job.size}Hint`)}`;
+}
+
 async function makePdf(): Promise<void> {
   const quote = currentQuote();
-  const images = [];
+  const byPanel = new Map<string, { caption: string; dataUrl: string }[]>();
+  const gallery: { caption: string; dataUrl: string }[] = [];
+  const add = async (id: string, caption: string, dataUrl: string | null | undefined) => {
+    if (!dataUrl) return;
+    const picture = await jpegPicture(caption, dataUrl);
+    gallery.push(picture);
+    const list = byPanel.get(id) ?? [];
+    list.push(picture);
+    byPanel.set(id, list);
+  };
   for (const id of state.panelOrder) {
     const job = state.panels[id];
-    if (job?.snapshot) images.push({ title: t('quote.snapAlt', { panel: panelLabel(id) }), dataUrl: job.snapshot });
-    if (job?.mapShot) images.push({ title: t('damage.map'), dataUrl: job.mapShot });
-    for (const photo of job?.photos ?? []) images.push({ title: photo.name, dataUrl: await fileUrl(photo.file) });
+    const caption = panelCaption(id);
+    await add(id, caption, job?.snapshot);
+    await add(id, caption, job?.mapShot);
+    for (const photo of job?.photos ?? []) await add(id, caption, await fileUrl(photo.file));
   }
-  for (const photo of [...(state.wheels?.photos ?? []), ...state.extraPhotos]) {
-    images.push({ title: photo.name, dataUrl: await fileUrl(photo.file) });
+  if (state.wheels) {
+    const caption = `${panelLabel('wheels')} — ${t(state.wheels.service === 'diamondCut' ? 'wheels.diamond' : 'wheels.kerb')} — ×${state.wheels.count}`;
+    for (const photo of state.wheels.photos) await add('wheels', caption, await fileUrl(photo.file));
   }
-  const lines = quote.assessment
-    ? quote.work.map((item) => item.panelId ? `${panelLabel(item.panelId)} — ${item.defect ? t(`defects.${item.defect}`) : item.service}` : t(`whole.${item.service}`))
-    : quote.lines.map((line) => `${lineTitle(line)}  ${formatMoney(line.total)}`);
+  for (const photo of state.extraPhotos) {
+    gallery.push(await jpegPicture(photo.name, await fileUrl(photo.file)));
+  }
+  const wheelServices = new Set(['diamondCut', 'kerbRepairPaint', 'aquaBlast', 'colourChange']);
+  const takePictures = (id: string | undefined, service?: string, blend = false) => {
+    if (blend) return [];
+    const key = id || (service && wheelServices.has(service) ? 'wheels' : '');
+    if (!key) return [];
+    const pictures = byPanel.get(key) ?? [];
+    byPanel.delete(key);
+    return pictures;
+  };
+  const priced = quote.assessment
+    ? quote.work.map((item) => ({
+      text: item.panelId ? `${panelLabel(item.panelId)} — ${item.defect ? t(`defects.${item.defect}`) : item.service}` : t(`whole.${item.service}`),
+      pictures: takePictures(item.panelId, item.service),
+    }))
+    : quote.lines.map((line) => ({
+      text: `${lineTitle(line)}  ${formatMoney(line.total)}`,
+      pictures: takePictures(line.panelId, line.service, line.kind === 'blend'),
+    }));
   const totals = !quote.assessment && quote.totals ? [
     `${t('quote.subtotal')}: ${formatMoney(quote.totals.subtotal)}`,
     `${vatLabel()}: ${formatMoney(quote.totals.vat)}`,
@@ -1267,10 +1330,18 @@ async function makePdf(): Promise<void> {
     ref: `${state.ref} · ${vehicleLine()} · ${state.registration}`,
     assessment: quote.assessment,
     example: config.examplePrices,
-    lines: [vehicleLine(), state.name, state.phone, state.email, ...lines, ...quote.blendNotes.map((note) => `${t('damage.blendExplain')} ${note.neighbours.map(panelLabel).join(', ')}`)],
+    lines: [
+      { text: vehicleLine(), pictures: [] },
+      { text: state.name, pictures: [] },
+      { text: state.phone, pictures: [] },
+      { text: state.email, pictures: [] },
+      ...priced,
+      ...quote.blendNotes.map((note) => ({ text: `${t('damage.blendExplain')} ${note.neighbours.map(panelLabel).join(', ')}`, pictures: [] })),
+    ],
     totals,
     disclaimer: quote.assessment ? t('contact.lead') : t('quote.disclaimer', { rate: vatPercent() }),
-    images,
+    photosTitle: t('quote.photosTitle'),
+    gallery,
   });
 }
 
