@@ -7,7 +7,7 @@
 
 # Barry Field Crash Repairs · Paint quote
 
-A free static site for **Barry Field Crash Repairs**, Corban's Square, Cork (Eircode **T23 NV22**). Customers pick a car, mark small paint damage on a procedural 3D model, and get an itemised example quote in euro. Large damage, cracked panels and insurance claims skip the price and ask the shop to look at the car.
+A free static site for **Barry Field Crash Repairs**, Corban's Square, Cork (Eircode **T23 NV22**). Customers pick a car, mark small paint damage on a realistic 3D model, and get an itemised example quote in euro. Large damage, cracked panels and insurance claims skip the price and ask the shop to look at the car.
 
 **Live site (after this is merged to `main`):** [https://manansbdb.github.io/barry-field-paint-quote/](https://manansbdb.github.io/barry-field-paint-quote/)
 
@@ -17,7 +17,7 @@ The customer site is **Irish English (`en-IE`) only**. This README is bilingual.
 
 ## What it does
 
-- Shows a generic 3D car (hatchback, saloon / sedan, estate, SUV or van) in the customer's colour and finish. No real-brand models.
+- Shows a realistic CC0 car for each body (hatchback, saloon, estate, SUV, van) in the customer's colour and finish, with clearcoat, flake or pearl, and a studio environment map. Panels are separate meshes, so a mark still blends only the neighbour across a seam. No real-brand models.
 - Lets the customer draw or pin the defect on a panel. A mark in the middle of a panel is priced on its own. A mark near a seam blends only the panel across that seam.
 - Builds a live total: labour, paint and materials, alloy wheels, Aqua Blast, subtotal, Irish VAT from `src/config.json`, and a total such as **€1,809.33**.
 - Sends the quote on WhatsApp (`wa.me`), downloads a PDF, or opens an email. Photos stay on the device.
@@ -25,7 +25,7 @@ The customer site is **Irish English (`en-IE`) only**. This README is bilingual.
 
 ## O que faz
 
-O site público é só em inglês irlandês. O cliente escolhe o carro, marca o dano num modelo 3D e vê um orçamento de exemplo em euro. Dano grande, peça trincada ou sinistro não mostram preço: a oficina avalia pessoalmente. Os preços são exemplos até a oficina editar `public/pricing.json`.
+O site público é só em inglês irlandês. O cliente escolhe o carro, marca o dano num modelo 3D realista (CC0) e vê um orçamento de exemplo em euro. Dano grande, peça trincada ou sinistro não mostram preço: a oficina avalia pessoalmente. Os preços são exemplos até a oficina editar `public/pricing.json`.
 
 ## Flow
 
@@ -91,7 +91,9 @@ GitHub Actions on `main` builds the site and publishes GitHub Pages. Pull reques
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). three.js and jsPDF are MIT. Inter is SIL OFL 1.1.
+MIT. See [LICENSE](LICENSE). three.js and jsPDF are MIT. Inter is SIL OFL 1.1. Meshopt is MIT.
+
+The cars are CC0 1.0 (public domain) models from [Mint](https://mint.gg): 1990s Compact Hatchback, 1990s Family Sedan, Gray Station Wagon, Compact SUV, and Compact Cargo Van. They are split into body panels in the browser and meshopt-compressed. Reflections use Poly Haven's CC0 HDRI [studio small 09](https://polyhaven.com/a/studio_small_09) (1K). No attribution is required for CC0; the names are here so the sources stay easy to find.
 
 ## SUPPORT
 

@@ -85,5 +85,6 @@ export async function downloadQuotePdf(doc: PdfDoc): Promise<void> {
     }
   }
 
-  pdf.save(`Barry-Field-${doc.ref}.pdf`);
+  const safeName = doc.ref.replace(/\s*·\s*/g, '-').replace(/[^\w.-]+/g, '-').replace(/-+/g, '-');
+  pdf.save(`Barry-Field-${safeName}.pdf`);
 }

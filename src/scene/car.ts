@@ -218,7 +218,37 @@ function buildSheet(
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvAll, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  relaxSheet(geo, 0.22);
   return geo;
+}
+
+/** One neighbour-average pass so panel edges read as pressed metal rather than boxes. */
+function relaxSheet(geo: THREE.BufferGeometry, amount: number): void {
+  const pos = geo.getAttribute('position');
+  const index = geo.getIndex();
+  if (!index) return;
+  const src = pos.array as Float32Array;
+  const acc = new Float32Array(src.length);
+  const n = new Uint16Array(pos.count);
+  for (let i = 0; i < index.count; i += 3) {
+    const tri = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    for (let e = 0; e < 3; e += 1) {
+      const u = tri[e];
+      const v = tri[(e + 1) % 3];
+      acc[u * 3] += src[v * 3];
+      acc[u * 3 + 1] += src[v * 3 + 1];
+      acc[u * 3 + 2] += src[v * 3 + 2];
+      n[u] += 1;
+    }
+  }
+  for (let i = 0; i < pos.count; i += 1) {
+    if (!n[i]) continue;
+    src[i * 3] = src[i * 3] * (1 - amount) + (acc[i * 3] / n[i]) * amount;
+    src[i * 3 + 1] = src[i * 3 + 1] * (1 - amount) + (acc[i * 3 + 1] / n[i]) * amount;
+    src[i * 3 + 2] = src[i * 3 + 2] * (1 - amount) + (acc[i * 3 + 2] / n[i]) * amount;
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
 }
 
 function tag(mesh: THREE.Mesh, id: string, normal: THREE.Vector3, paint: THREE.Mesh[], selectable: THREE.Mesh[]) {
@@ -248,7 +278,7 @@ export function buildCar(style: BodyStyle): CarBuild {
     return edge;
   };
   const side = (sign: number, t0: number, t1: number, y0at: (t: number) => number, y1at: (t: number) => number, archZ: number | null) =>
-    buildSheet(16, 8, (u, v) => {
+    buildSheet(28, 14, (u, v) => {
       const t = t0 + (t1 - t0) * u;
       const z = zOf(t);
       let y0 = y0at(t);
@@ -297,7 +327,7 @@ export function buildCar(style: BodyStyle): CarBuild {
   });
 
   const cap = (id: string, t0: number, t1: number, lift: number, normal: THREE.Vector3) => {
-    const mesh = new THREE.Mesh(buildSheet(18, 10, (u, v) => {
+    const mesh = new THREE.Mesh(buildSheet(26, 14, (u, v) => {
       const t = t0 + (t1 - t0) * v;
       const yBase = sample(p.roof, t);
       const x = (u * 2 - 1) * halfW(t, yBase) * 0.92;
@@ -312,7 +342,7 @@ export function buildCar(style: BodyStyle): CarBuild {
   cap('bootTailgate', p.span.boot[0], p.span.boot[1], 0.018, new THREE.Vector3(0, 0.45, -0.85));
 
   const bumper = (id: string, front: boolean) => {
-    const mesh = new THREE.Mesh(buildSheet(20, 8, (u, v) => {
+    const mesh = new THREE.Mesh(buildSheet(32, 12, (u, v) => {
       const s = u * 2 - 1;
       const wrap = s * s;
       const t = front ? 0.9 + 0.1 * (1 - wrap) : 0.02 + 0.08 * wrap;

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { buildCar, type CarBuild } from './car';
+import { loadRealisticCar, studioUrl } from './realistic';
 import type { BodyStyle, Finish, MarkTool, StageApi, Stroke, ViewPreset } from './types';
 
 const PRESETS: Record<ViewPreset, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
@@ -76,8 +82,16 @@ function paintMaterial(color: string, finish: Finish, flake: THREE.Texture): THR
     sheen: pearl ? 0.35 : 0,
     envMapIntensity: 1.25,
     normalMap: metal ? flake : null,
-    normalScale: new THREE.Vector2(0.18, 0.18),
+    normalScale: new THREE.Vector2(0.07, 0.07),
   });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float holo = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.4);
+       outgoingLight += vec3(1.0, 0.78, 0.2) * holo * 0.42;
+       #include <opaque_fragment>`,
+    );
+  };
   return mat;
 }
 
@@ -89,6 +103,9 @@ interface Overlay {
 
 export function mountWebGL(host: HTMLElement): StageApi {
   const mobile = window.matchMedia('(max-width: 800px)').matches;
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  const lowPower = mobile || saveData || (navigator.hardwareConcurrency || 8) <= 4;
+  const useBloom = !lowPower && motionOK();
   const renderer = new THREE.WebGLRenderer({
     antialias: !mobile,
     alpha: true,
@@ -123,7 +140,12 @@ export function mountWebGL(host: HTMLElement): StageApi {
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
+  new RGBELoader().load(studioUrl(), (hdr) => {
+    const env = pmrem.fromEquirectangular(hdr).texture;
+    hdr.dispose();
+    scene.environment = env;
+    pmrem.dispose();
+  });
 
   scene.add(new THREE.AmbientLight(0xffffff, 0.28));
   const key = new THREE.DirectionalLight(0xfff4e0, 2.4);
@@ -180,9 +202,15 @@ export function mountWebGL(host: HTMLElement): StageApi {
   const overlays = new Map<string, Overlay>();
   const marks: Record<string, Stroke[]> = {};
   let selected: string | null = null;
+  let hovered: string | null = null;
   let highlights: string[] = [];
   let tool: MarkTool = 'orbit';
   let paused = !motionOK();
+  let wheelDiamond = false;
+  let wheelFinish = 'silver';
+  let shadow: THREE.Object3D | null = null;
+  let mountToken = 0;
+  let viewScale = 1;
   let pickCb: (id: string) => void = () => {};
   let strokeCb: (id: string, stroke: Stroke) => void = () => {};
   let camAnim = 0;
@@ -194,9 +222,10 @@ export function mountWebGL(host: HTMLElement): StageApi {
     if (!car) return;
     car.paint.forEach((mesh) => {
       const prev = mesh.material;
+      const id = mesh.userData.panelId as string;
       mesh.material = paintMaterial(color, finish, flake);
       if (prev instanceof THREE.Material && prev !== mesh.material) prev.dispose();
-      const hot = mesh.userData.panelId === selected ? 0.35 : highlights.includes(mesh.userData.panelId as string) ? 0.9 : 0;
+      const hot = id === selected ? 0.4 : highlights.includes(id) ? 0.9 : id === hovered ? 0.32 : 0;
       if (mesh.material instanceof THREE.MeshPhysicalMaterial) {
         mesh.material.emissive = new THREE.Color(hot ? 0xffc400 : 0x000000);
         mesh.material.emissiveIntensity = hot;
@@ -259,33 +288,115 @@ export function mountWebGL(host: HTMLElement): StageApi {
     overlays.set(id, { canvas: board, texture, mesh: layer });
   };
 
-  const mountBody = (next: BodyStyle) => {
-    if (car) {
-      scene.remove(car.group);
-      overlays.forEach((o) => o.texture.dispose());
-      overlays.clear();
-    }
-    car = buildCar(next);
-    scene.add(car.group);
-    car.paint.forEach((mesh) => {
-      if (mesh.userData.panelId && mesh.userData.panelId !== 'wheels') ensureOverlay(mesh);
+  const disposeTree = (root: THREE.Object3D) => {
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry?.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => m.dispose());
     });
-    applyPaint();
-    Object.keys(marks).forEach(redrawOverlay);
-    body = next;
   };
 
+  const dropCar = (built: CarBuild) => {
+    scene.remove(built.group);
+    const contact = built.group.userData.shadow as THREE.Object3D | undefined;
+    disposeTree(built.group);
+    if (contact) {
+      scene.remove(contact);
+      if (shadow === contact) shadow = null;
+      disposeTree(contact);
+    }
+  };
+
+  const showCar = (built: CarBuild) => {
+    if (car) {
+      overlays.forEach((o) => o.texture.dispose());
+      overlays.clear();
+      dropCar(car);
+    }
+    car = built;
+    scene.add(built.group);
+    const contact = built.group.userData.shadow as THREE.Object3D | undefined;
+    if (contact) {
+      shadow = contact;
+      scene.add(contact);
+    }
+    const realistic = built.group.userData.realistic === true;
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0xffc400, transparent: true, opacity: lowPower ? 0.22 : 0.48 });
+    built.paint.forEach((mesh) => {
+      if (mesh.userData.panelId && mesh.userData.panelId !== 'wheels') {
+        ensureOverlay(mesh);
+        if (!realistic) {
+          const lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 32), edgeMat);
+          lines.raycast = () => {};
+          mesh.add(lines);
+        }
+      }
+    });
+    applyPaint();
+    applyWheels();
+    Object.keys(marks).forEach(redrawOverlay);
+    const fitted = new THREE.Box3().setFromObject(built.group);
+    const fittedSize = fitted.getSize(new THREE.Vector3());
+    const radius = 0.5 * Math.hypot(fittedSize.x, fittedSize.y, fittedSize.z);
+    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2)) * 0.78;
+    viewScale = Math.max(1, dist / PRESETS.threeQuarter.pos.length());
+    const target = PRESETS.threeQuarter.target.clone();
+    const eye = PRESETS.threeQuarter.pos.clone().multiplyScalar(viewScale);
+    tweenCamera(eye, target);
+  };
+
+  const mountBody = (next: BodyStyle) => {
+    body = next;
+    const token = ++mountToken;
+    void loadRealisticCar(next).then((built) => {
+      if (token !== mountToken) {
+        dropCar(built);
+        return;
+      }
+      showCar(built);
+    }).catch(() => {
+      if (token !== mountToken) return;
+      showCar(buildCar(next));
+    });
+  };
+
+  const applyWheels = () => {
+    if (!car) return;
+    const mat = new THREE.MeshStandardMaterial({
+      color: wheelDiamond ? 0xd5d7dc : wheelFinish.includes('black') ? 0x161616 : wheelFinish.includes('gunmetal') ? 0x4c5258 : 0xc0c4c8,
+      metalness: wheelDiamond || wheelFinish.includes('satin') ? 1 : 0.7,
+      roughness: wheelDiamond ? 0.12 : wheelFinish.includes('satin') ? 0.45 : 0.22,
+    });
+    car.rimMeshes.forEach((mesh) => {
+      const prev = mesh.material;
+      mesh.material = mat;
+      if (prev instanceof THREE.Material && prev !== mat) prev.dispose();
+    });
+    if (wheelDiamond && motionOK() && !paused) spin = 0.8;
+  };
+
+  let composer: EffectComposer | null = null;
   const resize = () => {
     const w = host.clientWidth || 640;
     const h = host.clientHeight || 400;
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    composer?.setSize(w, h);
   };
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   resize();
   mountBody('hatchback');
+  if (useBloom) {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(host.clientWidth || 640, host.clientHeight || 400), 0.28, 0.32, 0.88));
+    composer.addPass(new OutputPass());
+    composer.setSize(host.clientWidth || 640, host.clientHeight || 400);
+  }
 
   const tweenCamera = (pos: THREE.Vector3, target: THREE.Vector3) => {
     camAnim += 1;
@@ -347,6 +458,14 @@ export function mountWebGL(host: HTMLElement): StageApi {
     };
   });
   canvas.addEventListener('pointermove', (event) => {
+    if (!drawing) {
+      const hover = hitPanel(event);
+      const next = hover && hover.id !== 'wheels' ? hover.id : null;
+      if (next !== hovered) {
+        hovered = next;
+        applyPaint();
+      }
+    }
     if (!drawing || drawing.tool === 'pin') return;
     const hit = hitPanel(event);
     if (!hit || hit.id === 'wheels' || (selected && hit.id !== selected)) return;
@@ -393,10 +512,15 @@ export function mountWebGL(host: HTMLElement): StageApi {
   const clock = new THREE.Clock();
   const frame = () => {
     const dt = clock.getDelta();
+    if (host.hidden) {
+      requestAnimationFrame(frame);
+      return;
+    }
     if (!paused && motionOK()) {
       scanZ -= dt * 0.85;
       if (scanZ < -1.6) scanZ = 1.6;
       scan.position.z = scanZ;
+      ring.rotation.z += dt * 0.65;
       points.rotation.y += dt * 0.05;
       if (controls.autoRotate) controls.update();
     }
@@ -407,7 +531,8 @@ export function mountWebGL(host: HTMLElement): StageApi {
       spin = Math.max(0, spin - dt);
       car?.wheelGroups.forEach((g) => { g.rotation.x += dt * 8; });
     }
-    renderer.render(scene, camera);
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -455,18 +580,21 @@ export function mountWebGL(host: HTMLElement): StageApi {
       }
       const mesh = car.paint.find((m) => m.userData.panelId === id) || (id === 'wheels' ? car.wheelGroups[0] : null);
       if (!mesh) return;
-      const center = (mesh.userData.center as THREE.Vector3 | undefined)?.clone() || new THREE.Vector3();
-      const normal = (mesh.userData.normal as THREE.Vector3 | undefined)?.clone() || new THREE.Vector3(-1, 0.4, 0.6);
-      if (id === 'wheels') {
-        center.copy(car.wheelGroups[0].position);
-        normal.set(-1, 0.2, 0.4);
-      }
-      const eye = center.clone().addScaledVector(normal.normalize(), id === 'wheels' ? 1.6 : 1.45);
-      eye.y = Math.max(eye.y, 0.45);
+      const box = new THREE.Box3().setFromObject(mesh);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const normal = (mesh.userData.normal as THREE.Vector3 | undefined)?.clone() || new THREE.Vector3(-1, 0.35, 0.4);
+      if (id === 'wheels') normal.set(-1, 0.25, 0.45);
+      const radius = Math.max(size.x, size.y, size.z) * 0.62;
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(0.6, camera.aspect));
+      const dist = Math.max(radius / Math.sin(vFov / 2), radius / Math.sin(hFov / 2)) * 1.65;
+      const eye = center.clone().addScaledVector(normal.normalize(), dist);
+      eye.y += size.y * 0.22;
       tweenCamera(eye, center);
     },
     preset(name) {
-      tweenCamera(PRESETS[name].pos.clone(), PRESETS[name].target.clone());
+      tweenCamera(PRESETS[name].pos.clone().multiplyScalar(viewScale), PRESETS[name].target.clone());
     },
     setTool(next) {
       tool = next;
@@ -477,17 +605,13 @@ export function mountWebGL(host: HTMLElement): StageApi {
       paused = next;
     },
     setWheels(diamond, finishName) {
-      if (!car) return;
-      const mat = new THREE.MeshStandardMaterial({
-        color: diamond ? 0xd5d7dc : finishName.includes('black') ? 0x161616 : finishName.includes('gunmetal') ? 0x4c5258 : 0xc0c4c8,
-        metalness: diamond || finishName.includes('satin') ? 1 : 0.7,
-        roughness: diamond ? 0.12 : finishName.includes('satin') ? 0.45 : 0.22,
-      });
-      car.rimMeshes.forEach((mesh) => { mesh.material = mat; });
-      if (diamond && motionOK() && !paused) spin = 0.8;
+      wheelDiamond = diamond;
+      wheelFinish = finishName;
+      applyWheels();
     },
     async snapshot() {
-      renderer.render(scene, camera);
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
       const src = renderer.domElement;
       const shot = document.createElement('canvas');
       shot.width = 720;

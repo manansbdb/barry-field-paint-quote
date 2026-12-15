@@ -178,6 +178,19 @@ describe('pricing engine', () => {
     expect(cleared.lines.some((line) => line.kind === 'blend')).toBe(false);
   });
 
+  it('does not price a panel until it has a mark', () => {
+    const quote = buildQuote({
+      payer: 'private',
+      finish: 'metallic',
+      panels: [{ panelId: 'frontDoorL', defect: 'scratch', size: 'M', marks: [] }],
+      wheels: null,
+      wholeCar: [],
+    });
+    expect(quote.empty).toBe(true);
+    expect(quote.lines).toEqual([]);
+    expect(quote.totals).toBeNull();
+  });
+
   it('does not price a crack or an L-size mark', () => {
     const crack = buildQuote({
       payer: 'private',

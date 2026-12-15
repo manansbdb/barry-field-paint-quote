@@ -207,7 +207,14 @@ function render(): void {
   const app = document.getElementById('app');
   if (!app) return;
   app.innerHTML = shell(page());
-  document.querySelector('[data-stage-slot]')?.appendChild(stage || stageNode());
+  const slot = document.querySelector('[data-stage-slot]');
+  const liveStage = stage || stageNode();
+  if (slot) {
+    slot.appendChild(liveStage);
+    liveStage.hidden = false;
+  } else {
+    liveStage.hidden = true;
+  }
   document.body.classList.toggle('has-hud', state.step !== 'home');
   document.documentElement.lang = htmlLang();
   document.title = t(`meta.${state.step}`);
@@ -258,7 +265,7 @@ function footer(): string {
       <p class="hours-row"><span>${esc(t('footer.week'))}</span><span>09:00–17:30</span></p>
       <p class="hours-row"><span>${esc(t('footer.sat'))}</span><span>09:00–13:00</span></p>
       <p class="hours-row"><span>${esc(t('footer.sun'))}</span><span>${esc(t('footer.closed'))}</span></p></div>
-    <div><h2>${esc(t('footer.whatsapp'))}</h2><p>${esc(t('footer.placeholder', { number: phone }))}</p><p>${esc(t('footer.emailPlaceholder', { email: config.emailConfigured ? config.email : config.emailPlaceholderLabel }))}</p><p class="muted">${esc(t('footer.rights'))}</p></div>
+    <div><h2>${esc(t('footer.whatsapp'))}</h2><p>${esc(t('footer.placeholder', { number: phone }))}</p><p>${esc(t('footer.emailPlaceholder', { email: config.emailConfigured ? config.email : config.emailPlaceholderLabel }))}</p><p class="muted">${esc(t('footer.rights'))}</p><p class="muted">${esc(t('footer.models'))}</p></div>
   </footer>`;
 }
 
@@ -428,7 +435,7 @@ function damagePage(): string {
     <p class="error" id="panels-error" hidden>${esc(t('errors.panels'))}</p>
     <div class="btn-row">
       <button type="button" class="btn-ghost" data-action="back" data-step="vehicle">${esc(t('common.back'))}</button>
-      <button type="button" class="btn-primary" data-action="continue-damage">${esc(t(currentQuote().assessment && !currentQuote().empty ? 'damage.continueContact' : 'damage.continueQuote'))}</button>
+      <button type="button" class="btn-primary" data-action="continue-damage">${esc(t(currentQuote().assessment ? 'damage.continueContact' : 'damage.continueQuote'))}</button>
     </div>
   </section>`;
 }
@@ -451,6 +458,7 @@ function editorHtml(): string {
     pins.push(`<button type="button" class="chip" data-action="pin" data-pin="${esc(edge.neighbour)}" data-u="${point.u}" data-v="${point.v}">${esc(t('damage.near', { name: panelLabel(edge.neighbour) }))}</button>`);
   });
   return `<p class="kicker">${esc(t('damage.selected'))} · ${esc(panelLabel(id))}</p>
+    ${job.strokes.length === 0 ? `<p class="hint">${esc(t('damage.unmarked'))}</p>` : ''}
     <fieldset><legend>${esc(t('damage.what'))}</legend><div class="choices">${defects}</div></fieldset>
     <fieldset><legend>${esc(t('damage.size'))}</legend><div class="choices">${sizes}</div></fieldset>
     <fieldset><legend>${esc(t('damage.tool'))}</legend><div class="choices">${tools}</div></fieldset>
@@ -649,22 +657,23 @@ function refreshHud(): void {
   const kicker = document.getElementById('hud-kicker');
   if (total && note && kicker) {
     kicker.textContent = config.examplePrices ? `${t('hud.live')} · ${t('hud.example')}` : t('hud.live');
-    if (quote.empty) {
-      total.dataset.mode = 'empty';
-      total.dataset.cents = '';
-      total.textContent = t('hud.empty');
-      note.textContent = '';
-    } else if (quote.assessment || !quote.totals) {
+    if (quote.assessment) {
       total.dataset.mode = 'assessment';
       total.dataset.cents = '';
       total.textContent = t('hud.assessment');
       note.textContent = t('hud.assessmentBody');
       announce(t('hud.assessment'));
+    } else if (quote.empty || !quote.totals) {
+      total.dataset.mode = 'empty';
+      total.dataset.cents = '';
+      total.textContent = t('hud.empty');
+      note.textContent = '';
     } else {
       total.dataset.mode = 'price';
       total.dataset.cents = String(Math.round(quote.totals.total * 100));
       total.textContent = formatMoney(quote.totals.total);
-      note.textContent = t('hud.items', { n: quote.lines.filter((line) => line.kind !== 'blend').length });
+      const count = quote.lines.length;
+      note.textContent = count === 1 ? t('hud.item') : t('hud.items', { n: count });
       announce(`${t('hud.live')} ${formatMoney(quote.totals.total)}`);
     }
   }
@@ -686,7 +695,7 @@ function refreshHud(): void {
     node.classList.toggle('is-blend', ids.includes(id));
   });
   const cont = document.querySelector('[data-action="continue-damage"]');
-  if (cont) cont.textContent = t(!quote.empty && quote.assessment ? 'damage.continueContact' : 'damage.continueQuote');
+  if (cont) cont.textContent = t(quote.assessment ? 'damage.continueContact' : 'damage.continueQuote');
 }
 
 function announce(text: string): void {
@@ -979,12 +988,16 @@ function onClick(event: Event): void {
   if (action === 'continue-damage') {
     const quote = currentQuote();
     const error = document.getElementById('panels-error');
+    if (quote.assessment) {
+      go('contact');
+      return;
+    }
     if (quote.empty) {
       if (error) error.hidden = false;
       document.getElementById('panel-list')?.querySelector('button')?.focus();
       return;
     }
-    go(quote.assessment ? 'contact' : 'quote');
+    go('quote');
   }
   if (action === 'pdf') void makePdf();
   if (action === 'share') void shareOut();

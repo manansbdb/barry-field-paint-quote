@@ -28,6 +28,7 @@
     "vat": "Prices incl. {rate}% VAT",
     "drag": "Drag to rotate 360° · tap a panel",
     "live": "Live estimate",
+    "item": "1 item",
     "items": "{n} items",
     "example": "incl. VAT · example prices",
     "pause": "Pause motion",
@@ -88,7 +89,8 @@
     "placeholder": "Number: {number}",
     "emailPlaceholder": "Email: {email}",
     "privacy": "No account, no analytics, and photos stay on your device until you send them.",
-    "rights": "Example prices until the shop publishes its own table."
+    "rights": "Example prices until the shop publishes its own table.",
+    "models": "Car models CC0 via Mint. Studio lighting CC0, Poly Haven."
   },
   "steps": {
     "vehicle": "Vehicle & colour",
@@ -169,6 +171,7 @@
     "addPhoto": "Add photos",
     "snap": "Marked panel",
     "centre": "Pin in the centre",
+    "unmarked": "Add a mark to include this panel in the quote.",
     "near": "Pin near the {name}",
     "remove": "Remove panel",
     "wholeTitle": "Whole-car work",
@@ -318,6 +321,7 @@
     "assessment": "No online price",
     "assessmentBody": "We'll assess this in person.",
     "example": "Example prices",
+    "item": "1 item",
     "items": "{n} items"
   },
   "errors": {

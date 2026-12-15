@@ -24,11 +24,17 @@ test('private quote builds live and hands off', async ({ page }, info) => {
   await page.screenshot({ path: 'docs/screenshots/02-vehicle-en.png', fullPage: true });
   await page.getByRole('button', { name: 'Continue: mark the damage' }).click();
   await page.getByRole('button', { name: 'Front door (left)', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
+  await page.getByRole('button', { name: 'Pin in the centre' }).click();
+  await expect(page.getByTestId('live-total')).toHaveAttribute('data-cents', '10301');
+  await page.getByRole('button', { name: 'Clear marks' }).click();
+  await expect(page.getByTestId('live-total')).toHaveAttribute('data-mode', 'empty');
   await page.getByRole('button', { name: 'Pin in the centre' }).click();
   await expect(page.getByTestId('live-total')).toHaveAttribute('data-cents', '10301');
   await expect(page.locator('#blend-note')).toBeHidden();
   await page.getByRole('button', { name: 'Pin near the Rear door (left)' }).click();
   await expect(page.getByTestId('live-total')).toHaveAttribute('data-cents', '22017');
+  await expect(page.locator('#hud-note')).toHaveText('2 items');
   await expect(page.locator('#blend-note')).toContainText('seam');
   await expect(page.locator('#blend-note')).toContainText('Rear door (left)');
   await page.getByRole('button', { name: 'Undo mark' }).click();
@@ -47,6 +53,7 @@ test('private quote builds live and hands off', async ({ page }, info) => {
   await page.getByTestId('pdf').click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.pdf$/);
+  expect(file.suggestedFilename()).not.toContain('·');
 });
 
 test('insurance and large damage hide the price', async ({ page }, info) => {
@@ -60,6 +67,7 @@ test('insurance and large damage hide the price', async ({ page }, info) => {
   await expect(page.getByTestId('live-total')).not.toContainText('€');
   await page.getByRole('button', { name: 'Request an assessment' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('assess');
+  await expect(page.locator('#stage')).toBeHidden();
   const href = await page.getByTestId('whatsapp').getAttribute('href');
   const text = new URL(href || '').searchParams.get('text') || '';
   expect(text).toContain('241-C-12345');
@@ -70,6 +78,7 @@ test('irish english mobile quote', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'mobile flow');
   await page.goto(root);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-IE');
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'PT' })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Pick the panel');
   await page.screenshot({ path: 'docs/screenshots/05-landing-mobile.png', fullPage: true });
